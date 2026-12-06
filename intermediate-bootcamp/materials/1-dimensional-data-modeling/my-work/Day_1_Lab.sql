@@ -97,12 +97,22 @@ END AS years_since_last_season,
 		ON t.player_name = y.player_name;
 
 
+-- SELECT 
+-- 	player_name,
+-- 	(season_stats[1]::season_stats).pts AS first_season,
+-- 	(season_stats[cardinality(season_stats)]::season_stats).pts AS latest_season
+-- 	from players 
+-- 		WHERE current_season = 2001;
+
+
 SELECT 
 	player_name,
-	season_stats[1] AS first_season,
-	season_stats[cardinality(season_stats)] AS latest_season
+  (season_stats[cardinality(season_stats)]::season_stats).pts/
+	CASE WHEN (season_stats[1]::season_stats).pts = 0 THEN 1 ELSE (season_stats[1]::season_stats).pts END
+	
 	from players 
-		WHERE current_season = 2001;
+		WHERE current_season = 2001
+    AND scoring_class ='star'
 
 
 -- WITH unnested AS(
