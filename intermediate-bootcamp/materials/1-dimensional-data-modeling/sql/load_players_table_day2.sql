@@ -70,3 +70,6 @@ SELECT
 FROM windowed w
 JOIN static s
     ON w.player_name = s.player_name;
+
+
+drop table players;

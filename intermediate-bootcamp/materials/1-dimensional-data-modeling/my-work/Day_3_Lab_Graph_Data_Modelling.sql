@@ -7,7 +7,7 @@ CREATE TABLE vertices(
     type vertex_type,
     properties json,
     primary key (identifier, type)
-cd);
+);
 
 create type edge_type as
   enum('plays_against',
@@ -32,5 +32,49 @@ CREATE TABLE edges(
 );
 
 
+insert into vertices
+select 
+    game_id AS identifier,
+    'game'::vertex_type AS type,
+    json_build_object(
+        'pts_home', pts_home,
+        'pts_away', pts_away,
+        'winning_team', CASE
+            WHEN home_team_wins =1 THEN home_team_id
+            ELSE visitor_team_id
+     END
+    ) AS properties
+FROM games;
 
-select * from games;
+with players_agg as(
+select
+    player_id as identifier,
+    max(player_name) as player_name,
+    COUNT(1) as number_of_games,
+    sum(pts) as total_points,
+    array_agg(distinct team_id) as teams
+from game_details
+group by player_id
+)
+
+select identifier, 'player'::vertex_type,
+       json_build_object(
+       'player_name', player_name,
+       'number_of_games', number_of_games,
+       'total_points', total_points,
+       'teams', teams
+       )
+from players_agg;
+
+insert into vertices
+select
+    team_id as identifier,
+    'team'::vertex_type as type,
+    json_build_object(
+        'abbreviation', abbreviation,
+        'nickname', nickname,
+        'city', city,
+        'arena', arena,
+        'year_founded', yearfounded
+    )
+from teams;

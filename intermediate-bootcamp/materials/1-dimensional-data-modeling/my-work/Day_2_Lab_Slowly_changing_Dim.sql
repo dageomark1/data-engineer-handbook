@@ -51,7 +51,8 @@ select
     scoring_class,
     is_active,
     min(current_season) as start_season,
-    max(current_season) as end_season
+    max(current_season) as end_season,
+    2021 as current_season
 from with_streaks
 group by player_name, streak_identifier, is_active, scoring_class
 order by player_name, streak_identifier;
