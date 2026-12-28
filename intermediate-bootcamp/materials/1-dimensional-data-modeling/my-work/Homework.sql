@@ -80,3 +80,72 @@ select * from actors
 order by quality_class;
 
 --Create a DDL for an actors_history_scd table
+drop table if exists actors_history_scd;
+
+create table actors_history_scd(
+    actor_id text,
+    actor_name text,
+    quality_class quality_class,
+    is_active boolean,
+    start_date integer,
+    end_date integer,
+    primary key (actor_id, start_date)
+);
+
+-- 4- Write a "backfill" query that can populate the entire
+-- actors_history_scd table in a single query
+
+--step1: Identification of changes in actor status
+insert into actors_history_scd(
+    actor_id,
+        actor_name,
+        quality_class,
+        is_active,
+        start_date,
+        end_date)
+--step2: Identification of new historical periods
+-- Assign a group to each historical period
+-- by using a cumulative sum of the change indicator
+with actors_previous as (
+    select *,
+           lag(quality_class) over (
+               partition by actor_id
+               order by current_year) as previous_quality_class,
+            lag(is_active) over (
+                partition by actor_id
+                order by current_year) as previous_is_active
+    from actors
+    ),
+
+change_flags as (
+    select *,
+           case
+               when previous_quality_class is distinct from quality_class
+                or previous_is_active is distinct from is_active
+                then 1
+                else 0
+            end as change_indicator
+    from actors_previous
+    ),
+
+grouped_actors as (
+    select *,
+           sum(change_indicator) over (
+               partition by actor_id
+               order by current_year) as historical_group
+    from change_flags
+    )
+
+select
+    actor_id,
+    max(actor_name) as actor_name,
+    max(quality_class::text)::quality_class as quality_class,
+    max(is_active::integer)::boolean as is_active,
+    min(current_year) as start_date,
+    max(current_year) as end_date
+from grouped_actors
+group by actor_id, historical_group
+order by actor_id, historical_group;
+
+select * from actors_history_scd;
+
