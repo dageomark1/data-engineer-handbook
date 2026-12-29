@@ -34,10 +34,19 @@ create table actors(
 drop table if exists actors;
 -- 2-Cumulative table generation query: Write a query
 -- that populates the actors table one year at a time.
-insert into actors
-with yesterday as (
-    select * from actors
-             where current_year = 1969  -- previous year
+---------------------------------
+do $$
+declare
+    v_previous_year integer := 1969;
+    v_current_year integer := 1970;
+
+begin
+    while v_current_year <= 2021 loop
+        insert into actors
+        with yesterday as (
+        select *
+        from actors
+        where actors.current_year = v_previous_year  -- previous year
 ),
     today as (
         select
@@ -47,10 +56,10 @@ with yesterday as (
             (film, votes, rating, filmid)::film_stats) as films,
         avg(rating) as avg_rating
         from actor_films
-        where year = 1970
+        where year = v_current_year
         group by actorid
     )
-select
+    select
     coalesce(t.actor_id, y.actor_id) as actor_id,
     coalesce(t.actor_name, y.actor_name) as actor_name,
     case
@@ -70,16 +79,23 @@ select
         )::quality_class
     else y.quality_class    -- keep last active year's class
     end as quality_class,
-    1970 as current_year,
+    v_current_year as v_current_year,
     (t.actor_id is not null) as is_active
-from today t
-full outer join yesterday y on t.actor_id = y.actor_id;
+    from today t
+    full outer join yesterday y on t.actor_id = y.actor_id;
+
+-- Advance to the next year
+        v_previous_year := v_current_year;
+        v_current_year := v_current_year +1;
+    end loop;
+
+end $$;
 
 
 select * from actors
 order by quality_class;
 
---Create a DDL for an actors_history_scd table
+--3- Create a DDL for an actors_history_scd table
 drop table if exists actors_history_scd;
 
 create table actors_history_scd(
@@ -149,3 +165,51 @@ order by actor_id, historical_group;
 
 select * from actors_history_scd;
 
+--5-  Write an "incremental" query that combines the
+-- previous year's SCD data with new incoming data
+-- from the actors table.
+
+with today as (
+    select actor_id,
+           actor_name,
+           quality_class,
+           is_active
+    from actors
+    where current_year = 2022
+),
+    updated as (
+        update actors_history_scd as h
+        set end_date = 2022
+        from today as t
+        where h.actor_id = t.actor_id
+            and h.end_date = 2021
+            and h.quality_class is not distinct from t.quality_class
+            and h.is_active is not distinct from t.is_active
+        returning h.actor_id
+    )
+
+insert into actors_history_scd(
+            actor_id,
+            actor_name,
+            quality_class,
+            is_active,
+            start_date,
+            end_date
+    )
+    select
+        t.actor_id,
+        t.actor_name,
+        t.quality_class,
+        t.is_active,
+        2022 as start_date,
+        2022 as end_date
+    from today as t
+    where not exists(
+        select 1
+        from updated as u
+        where u.actor_id = t.actor_id
+    );
+
+
+select * from actors_history_scd
+where end_date =2021;
